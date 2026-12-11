@@ -3,7 +3,7 @@
  * Plugin Name:       Entorno Local
  * Plugin URI:        https://github.com/AlexWebpuro/wp-entorno-local
  * Description:       Cambia el esquema de color del administrador y muestra un aviso en la barra superior cuando el sitio no está en producción, para no confundir la copia local con el sitio real.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 5.5
  * Requires PHP:      7.4
  * Author:            Alex Monroy
@@ -208,4 +208,67 @@ function wpel_nota_perfil() {
 			)
 		)
 	);
+}
+
+/*
+ * Avatares en la copia local.
+ *
+ * Al traer la base de datos de producción, el search-replace del dominio
+ * (ejemplo.com → ejemplo.test) también cambia los correos de los usuarios
+ * (yo@ejemplo.com → yo@ejemplo.test). Gravatar no conoce esos correos y en
+ * local sale la silueta gris. Fuera de producción, los avatares se piden con
+ * el correo de producción: el dominio local cambia a .com.
+ */
+add_filter( 'pre_get_avatar_data', 'wpel_avatar_correo_produccion', 10, 2 );
+
+/**
+ * Pide el avatar con el correo de producción si el del usuario es de un dominio local.
+ *
+ * @param array $args        Argumentos del avatar.
+ * @param mixed $id_or_email ID de usuario, correo, WP_User, WP_Post o WP_Comment.
+ * @return array
+ */
+function wpel_avatar_correo_produccion( $args, $id_or_email ) {
+	static $en_curso = false;
+	if ( $en_curso || isset( $args['url'] ) || 'production' === wpel_entorno() ) {
+		return $args;
+	}
+
+	$correo = '';
+	if ( is_numeric( $id_or_email ) ) {
+		$usuario = get_userdata( (int) $id_or_email );
+		$correo  = $usuario ? $usuario->user_email : '';
+	} elseif ( is_string( $id_or_email ) ) {
+		$correo = $id_or_email;
+	} elseif ( $id_or_email instanceof WP_User ) {
+		$correo = $id_or_email->user_email;
+	} elseif ( $id_or_email instanceof WP_Post ) {
+		$usuario = get_userdata( (int) $id_or_email->post_author );
+		$correo  = $usuario ? $usuario->user_email : '';
+	} elseif ( $id_or_email instanceof WP_Comment ) {
+		$correo = $id_or_email->comment_author_email;
+	}
+
+	$correo = strtolower( trim( (string) $correo ) );
+	$partes = explode( '@', $correo );
+	if ( 2 !== count( $partes ) || ! wpel_host_es_local( $partes[1] ) ) {
+		return $args;
+	}
+
+	$dominio = preg_replace( '/\.[a-z]+$/', '.com', $partes[1] );
+	/**
+	 * Permite cambiar el correo con el que se pide el avatar en local.
+	 *
+	 * @param string $correo_produccion Correo con el dominio .com.
+	 * @param string $correo            Correo local del usuario.
+	 */
+	$nuevo = apply_filters( 'wpel_correo_avatar', $partes[0] . '@' . $dominio, $correo );
+	if ( ! $nuevo || $nuevo === $correo ) {
+		return $args;
+	}
+
+	$en_curso = true;
+	$datos    = get_avatar_data( $nuevo, $args );
+	$en_curso = false;
+	return $datos;
 }

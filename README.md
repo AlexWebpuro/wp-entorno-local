@@ -7,6 +7,7 @@ Cuando el sitio **no** está en producción:
 - Fuerza un esquema de color del administrador (verde «Ectoplasm» en local y desarrollo, naranja «Sunrise» en staging), sin cambiar lo que cada usuario guardó en su perfil.
 - Muestra una etiqueta **LOCAL** con color en la barra superior, en el admin y en el front.
 - Antepone `[LOCAL]` al título de la pestaña del navegador.
+- Muestra los avatares de Gravatar aunque el search-replace del dominio haya cambiado los correos (`yo@ejemplo.com` → `yo@ejemplo.test`): los pide con el correo `.com`. Se puede cambiar con el filtro `wpel_correo_avatar`.
 
 En producción no hace nada, así que puedes instalarlo en ambos sitios y sincronizarlo con el resto de plugins.
 
