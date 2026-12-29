@@ -3,10 +3,11 @@
  * Plugin Name:       Entorno Local
  * Plugin URI:        https://github.com/AlexWebpuro/wp-entorno-local
  * Description:       Cambia el esquema de color del administrador y muestra un aviso en la barra superior cuando el sitio no está en producción, para no confundir la copia local con el sitio real.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Requires at least: 5.5
  * Requires PHP:      7.4
  * Author:            Alex Monroy
+ * Author URI:        https://alexmonroy.com/
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       wp-entorno-local
