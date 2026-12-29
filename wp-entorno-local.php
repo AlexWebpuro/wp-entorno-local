@@ -3,10 +3,11 @@
  * Plugin Name:       Entorno Local
  * Plugin URI:        https://github.com/AlexWebpuro/wp-entorno-local
  * Description:       Cambia el esquema de color del administrador y muestra un aviso en la barra superior cuando el sitio no está en producción, para no confundir la copia local con el sitio real.
- * Version:           1.1.0
+ * Version:           1.2.1
  * Requires at least: 5.5
  * Requires PHP:      7.4
  * Author:            Alex Monroy
+ * Author URI:        https://alexmonroy.com/
  * License:           GPL-2.0-or-later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain:       wp-entorno-local
@@ -106,8 +107,9 @@ function wpel_config() {
 }
 
 /*
- * En producción el plugin no hace nada: se puede instalar en ambos sitios
- * sin riesgo y así se sincroniza junto con el resto de plugins.
+ * En producción el plugin no cambia nada (solo queda la pantalla
+ * Herramientas → Tipo de entorno): se puede instalar en ambos sitios sin
+ * riesgo y así se sincroniza junto con el resto de plugins.
  */
 add_action(
 	'plugins_loaded',
@@ -271,4 +273,117 @@ function wpel_avatar_correo_produccion( $args, $id_or_email ) {
 	$datos    = get_avatar_data( $nuevo, $args );
 	$en_curso = false;
 	return $datos;
+}
+
+/*
+ * Pantalla Herramientas → Tipo de entorno: qué entorno se detectó, por qué y
+ * qué hace el plugin. Es solo informativa y también aparece en producción.
+ */
+add_action( 'admin_menu', 'wpel_menu' );
+add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'wpel_enlace_plugins' );
+
+/** Agrega la pantalla al menú Herramientas. */
+function wpel_menu() {
+	add_management_page(
+		__( 'Tipo de entorno', 'wp-entorno-local' ),
+		__( 'Tipo de entorno', 'wp-entorno-local' ),
+		'manage_options',
+		'wpel-tipo-entorno',
+		'wpel_pantalla'
+	);
+}
+
+/**
+ * Enlace a la pantalla desde la lista de plugins.
+ *
+ * @param array $enlaces Enlaces del plugin.
+ */
+function wpel_enlace_plugins( $enlaces ) {
+	if ( current_user_can( 'manage_options' ) ) {
+		array_unshift( $enlaces, sprintf( '<a href="%s">%s</a>', esc_url( admin_url( 'tools.php?page=wpel-tipo-entorno' ) ), esc_html__( 'Tipo de entorno', 'wp-entorno-local' ) ) );
+	}
+	return $enlaces;
+}
+
+/** Explica de dónde salió el entorno detectado, en el mismo orden que wpel_entorno(). */
+function wpel_origen() {
+	if ( defined( 'ENTORNO_LOCAL_TIPO' ) && ENTORNO_LOCAL_TIPO ) {
+		$valor  = (string) ENTORNO_LOCAL_TIPO;
+		$origen = __( 'La constante ENTORNO_LOCAL_TIPO del wp-config.php.', 'wp-entorno-local' );
+	} elseif ( 'production' !== wp_get_environment_type() ) {
+		$valor  = wp_get_environment_type();
+		$origen = __( 'El valor de WP_ENVIRONMENT_TYPE (wp-config.php o servidor).', 'wp-entorno-local' );
+	} elseif ( wpel_host_es_local( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) ) ) {
+		$valor  = 'local';
+		$origen = __( 'El dominio del sitio, que es de una máquina local.', 'wp-entorno-local' );
+	} else {
+		$valor  = 'production';
+		$origen = __( 'Nada indica lo contrario: ni el wp-config.php ni el dominio.', 'wp-entorno-local' );
+	}
+	return wpel_entorno() === $valor ? $origen : __( 'El filtro wpel_entorno, desde otro plugin o el tema.', 'wp-entorno-local' );
+}
+
+/** Lista de lo que hace el plugin: al agregar una función nueva, se suma aquí. */
+function wpel_funciones() {
+	return array(
+		array( __( 'Color del administrador', 'wp-entorno-local' ), __( 'Verde en local y desarrollo, naranja en staging. No cambia el color que cada usuario guardó en su perfil.', 'wp-entorno-local' ) ),
+		array( __( 'Etiqueta en la barra superior', 'wp-entorno-local' ), __( 'Muestra LOCAL, DESARROLLO o STAGING, en el administrador y en el sitio.', 'wp-entorno-local' ) ),
+		array( __( 'Título de la pestaña', 'wp-entorno-local' ), __( 'Antepone la etiqueta, por ejemplo [STAGING]. En el sitio solo la ven los usuarios conectados.', 'wp-entorno-local' ) ),
+		array( __( 'Aviso en el perfil', 'wp-entorno-local' ), __( 'Explica por qué el esquema de color está forzado.', 'wp-entorno-local' ) ),
+		array( __( 'Fotos de Gravatar', 'wp-entorno-local' ), __( 'Si el correo de un usuario quedó con un dominio local (.test), pide su foto con el correo .com.', 'wp-entorno-local' ) ),
+	);
+}
+
+/** Pantalla Herramientas → Tipo de entorno. */
+function wpel_pantalla() {
+	$config   = wpel_config();
+	$entorno  = wpel_entorno();
+	$es_prod  = 'production' === $entorno;
+	$etiqueta = $config ? $config['etiqueta'] : ( $es_prod ? __( 'PRODUCCIÓN', 'wp-entorno-local' ) : strtoupper( $entorno ) );
+	$color    = $config ? sanitize_hex_color( $config['color'] ) : '#50575e';
+	$ultima   = count( wpel_funciones() ) - 1;
+	?>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'Tipo de entorno', 'wp-entorno-local' ); ?></h1>
+		<p style="margin:20px 0 8px"><span style="display:inline-block;padding:8px 16px;border-radius:4px;font-size:18px;font-weight:700;letter-spacing:.05em;color:#fff;background:<?php echo esc_attr( $color ); ?>"><?php echo esc_html( $etiqueta ); ?></span></p>
+		<p>
+			<strong><?php esc_html_e( 'Sitio:', 'wp-entorno-local' ); ?></strong> <?php echo esc_html( home_url() ); ?><br>
+			<strong><?php esc_html_e( 'Cómo se detectó:', 'wp-entorno-local' ); ?></strong> <?php echo esc_html( wpel_origen() ); ?>
+		</p>
+
+		<h2><?php esc_html_e( 'Qué hace el plugin', 'wp-entorno-local' ); ?></h2>
+		<p>
+		<?php
+		if ( $config ) {
+			esc_html_e( 'Todo esto está activo en este sitio.', 'wp-entorno-local' );
+		} elseif ( $es_prod ) {
+			esc_html_e( 'Este sitio está en producción: el plugin no cambia nada aquí. Esto es lo que hace en local, desarrollo y staging.', 'wp-entorno-local' );
+		} else {
+			esc_html_e( 'Este entorno no tiene color ni etiqueta configurados: solo funcionan las fotos de Gravatar. Usa local, development o staging.', 'wp-entorno-local' );
+		}
+		?>
+		</p>
+		<table class="widefat striped" style="max-width:960px">
+			<thead><tr>
+				<th scope="col"><?php esc_html_e( 'Función', 'wp-entorno-local' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'Para qué sirve', 'wp-entorno-local' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'En este sitio', 'wp-entorno-local' ); ?></th>
+			</tr></thead>
+			<tbody>
+			<?php foreach ( wpel_funciones() as $i => $funcion ) : ?>
+				<tr>
+					<td><strong><?php echo esc_html( $funcion[0] ); ?></strong></td>
+					<td><?php echo esc_html( $funcion[1] ); ?></td>
+					<td><?php echo esc_html( $config || ( ! $es_prod && $i === $ultima ) ? __( 'Activa', 'wp-entorno-local' ) : __( 'Apagada', 'wp-entorno-local' ) ); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+
+		<h2><?php esc_html_e( 'Cómo cambiar el entorno', 'wp-entorno-local' ); ?></h2>
+		<p><?php esc_html_e( 'En el wp-config.php de la copia, antes de «That’s all, stop editing!». Un staging con dominio normal necesita esta línea para que el plugin lo reconozca:', 'wp-entorno-local' ); ?></p>
+		<p><code>define( 'WP_ENVIRONMENT_TYPE', 'staging' );</code></p>
+		<p><?php esc_html_e( 'Valores: local, development, staging o production. Si la línea ya existe, cambia su valor. No copies ese wp-config.php a producción.', 'wp-entorno-local' ); ?></p>
+	</div>
+	<?php
 }
